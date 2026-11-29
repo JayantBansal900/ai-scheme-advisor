@@ -1,6 +1,25 @@
+# Dependencies
 node_modules/
 venv/
+.venv/
+
+# Python cache
 __pycache__/
+*.pyc
+
+# Builds
+frontend/build/
+
+# Secrets and local config
 .env
+.env.local
 # Kaggle API credentials: never commit
 kaggle.json
+
+# Intermediate data written by rag/convert.py
+data/schemes_raw.json
+
+# Logs / OS files
+*.log
+.DS_Store
+Thumbs.db

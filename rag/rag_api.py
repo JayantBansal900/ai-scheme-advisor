@@ -1,26 +1,33 @@
-from fastapi import FastAPI
-import faiss
-import numpy as np
-from sentence_transformers import SentenceTransformer
-import pickle
 import os
+import pickle
+from typing import Optional
+
+import faiss
 import joblib
+import numpy as np
+from fastapi import FastAPI
+from pydantic import BaseModel
+from sentence_transformers import SentenceTransformer
+
+from filters import filter_and_rank
 
 app = FastAPI()
 
-BASE_DIR = os.path.dirname(__file__)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 print("🔥 Loading models...")
 
-# =========================
-# 🔥 LOAD EVERYTHING ONCE
-# =========================
-
-model = SentenceTransformer('all-MiniLM-L6-v2')
+model = SentenceTransformer("all-MiniLM-L6-v2")
 index = faiss.read_index(os.path.join(BASE_DIR, "scheme_index.faiss"))
 
 with open(os.path.join(BASE_DIR, "schemes.pkl"), "rb") as f:
     schemes = pickle.load(f)
+
+if index.ntotal != len(schemes):
+    raise RuntimeError(
+        f"scheme_index.faiss has {index.ntotal} vectors but schemes.pkl has "
+        f"{len(schemes)} schemes. Re-run build_index.py."
+    )
 
 ml_model = joblib.load(os.path.join(BASE_DIR, "model.pkl"))
 occ_encoder = joblib.load(os.path.join(BASE_DIR, "occ_encoder.pkl"))
@@ -29,39 +36,44 @@ scheme_encoder = joblib.load(os.path.join(BASE_DIR, "scheme_encoder.pkl"))
 print("✅ FastAPI Ready 🚀")
 
 
+class RecommendRequest(BaseModel):
+    query: str
+    category: str = ""
+    state: str = ""
+    type: str = ""
+    # Optional user profile. The ML prediction only runs when all three are sent.
+    age: Optional[int] = None
+    income: Optional[int] = None
+    occupation: Optional[str] = None
+
+
 # =========================
-# 🔍 RAG SEARCH
+# 🔍 SEARCH + FILTERS
 # =========================
 
-def search(query):
+def search(query, state="", type_="", category="", limit=20):
     query_embedding = model.encode([query], convert_to_numpy=True)
 
-    # 🔥 FIXED HERE
-    D, I = index.search(query_embedding, k=100)
+    # The index is small (a few thousand vectors), so rank everything and let
+    # the structured filters pick the top matches.
+    D, I = index.search(query_embedding, k=index.ntotal)
 
-    results = []
+    hits = filter_and_rank(D[0], I[0], schemes, state, type_, category, limit)
 
-    for idx, i in enumerate(I[0]):
-        try:
-            if i >= len(schemes):
-                continue
-
-            s = schemes[i]
-
-            results.append({
-                "scheme_name": s.get("scheme_name", ""),
-                "state": s.get("state", ""),
-                "type": s.get("type", ""),
-                "category": s.get("category", ""),
-                "eligibility": s.get("eligibility", "")[:200],
-                "benefits": s.get("benefits", "")[:200],
-                "summary": f"Relevant to '{query}'"
-            })
-        except:
-            continue
-
-    # 🔥 RETURN MORE RESULTS
-    return results[:20]
+    return [
+        {
+            "scheme_name": s.get("scheme_name", ""),
+            "state": s.get("state", ""),
+            "type": s.get("type", ""),
+            "category": s.get("category", ""),
+            "description": s.get("description", ""),
+            "eligibility": s.get("eligibility", ""),
+            "benefits": s.get("benefits", ""),
+            "tags": s.get("tags", ""),
+            "distance": dist,
+        }
+        for s, dist in hits
+    ]
 
 
 # =========================
@@ -69,20 +81,17 @@ def search(query):
 # =========================
 
 def predict(age, income, occupation):
-    try:
-        try:
-            occ = occ_encoder.transform([occupation])[0]
-        except:
-            occ = occ_encoder.transform(["student"])[0]
+    """Return a scheme name, or None when the profile is incomplete/unknown."""
+    if age is None or income is None or not occupation:
+        return None
 
-        X = np.array([[age, income, occ]])
-        pred = ml_model.predict(X)
+    occupation = occupation.strip().lower()
+    if occupation not in occ_encoder.classes_:
+        return None
 
-        scheme = scheme_encoder.inverse_transform(pred)[0]
-        return scheme
-
-    except:
-        return "Not available"
+    occ = occ_encoder.transform([occupation])[0]
+    pred = ml_model.predict(np.array([[age, income, occ]]))
+    return str(scheme_encoder.inverse_transform(pred)[0])
 
 
 # =========================
@@ -90,23 +99,17 @@ def predict(age, income, occupation):
 # =========================
 
 @app.post("/recommend")
-def recommend(data: dict):
-    query = data.get("query", "")
-    age = data.get("age", 20)
-    income = data.get("income", 200000)
-    occupation = data.get("occupation", "student")
-    category = data.get("category", "")
-    state = data.get("state", "")
-    type_ = data.get("type", "")
+def recommend(req: RecommendRequest):
+    query = req.query.strip()
+    if not query:
+        return {"best_match": None, "predicted_scheme": None, "recommendations": []}
 
-    final_query = " ".join(
-        [str(x) for x in [query, category, state, type_] if x]
-    )
-
-    rag_results = search(final_query)
-    predicted = predict(age, income, occupation)
+    results = search(query, req.state, req.type, req.category)
 
     return {
-        "predicted_scheme": predicted,
-        "recommendations": rag_results
+        # Top semantic match after filters
+        "best_match": results[0]["scheme_name"] if results else None,
+        # ML output; null unless a full profile was provided
+        "predicted_scheme": predict(req.age, req.income, req.occupation),
+        "recommendations": results,
     }

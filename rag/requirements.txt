@@ -1,6 +1,13 @@
-fastapi
-uvicorn
-faiss-cpu
-sentence-transformers
-numpy
-joblib
+# Pinned to the versions this project was last tested with (Python 3.12).
+# scikit-learn must match the version model.pkl was trained with;
+# if you change it, retrain with `python ml_model.py`.
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.14.4
+faiss-cpu==1.16.0
+sentence-transformers==6.3.0
+numpy==2.5.5
+joblib==1.6.0
+scikit-learn==1.9.1
+# only needed for convert.py (CSV -> JSON)
+pandas==3.1.1

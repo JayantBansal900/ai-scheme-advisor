@@ -5,10 +5,13 @@ import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
 import pickle
+import os
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 model = SentenceTransformer('all-MiniLM-L6-v2')
 
-with open('../data/schemes.json', 'r', encoding='utf-8') as f:
+with open(os.path.join(BASE_DIR, '..', 'data', 'schemes.json'), 'r', encoding='utf-8') as f:
     schemes = json.load(f)
 
 texts = []
@@ -33,9 +36,9 @@ embeddings = model.encode(texts, convert_to_numpy=True, show_progress_bar=True)
 index = faiss.IndexFlatL2(embeddings.shape[1])
 index.add(embeddings)
 
-faiss.write_index(index, "scheme_index.faiss")
+faiss.write_index(index, os.path.join(BASE_DIR, "scheme_index.faiss"))
 
-with open("schemes.pkl", "wb") as f:
+with open(os.path.join(BASE_DIR, "schemes.pkl"), "wb") as f:
     pickle.dump(schemes, f)
 
 print("✅ Index built successfully!")
