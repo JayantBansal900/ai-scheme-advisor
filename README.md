@@ -1,6 +1,6 @@
 # SchemeSaathi
 
-[![CI](https://github.com/JayantBansal900/ai-scheme-advisor/actions/workflows/ci.yml/badge.svg)](https://github.com/JayantBansal900/ai-scheme-advisor/actions/workflows/ci.yml)
+[![CI](https://github.com/JayantBansal900/SchemeSaathi/actions/workflows/ci.yml/badge.svg)](https://github.com/JayantBansal900/SchemeSaathi/actions/workflows/ci.yml)
 
 SchemeSaathi is a chat-style assistant that helps people in India find central and state government schemes they can apply for. You tell Saathi what you need ("scholarship for college", "loan to start a business"), pick your state, and it returns the closest matching schemes from about 3,400 listings, with eligibility and benefits for each.
 
@@ -33,7 +33,7 @@ There is also a small scikit-learn model (`rag/ml_model.py`) that maps age, inco
 ## Project structure
 
 ```
-ai-scheme-advisor/
+SchemeSaathi/
 ├── frontend/        React chat UI
 ├── backend/         Express gateway (server.js)
 ├── rag/             FastAPI app, data pipeline, index and model files
